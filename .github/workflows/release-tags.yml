@@ -1,84 +1,125 @@
-name: Release tagged build
+
+name: TomsStorageNH Release
 
 on:
-  push:
-    tags: [ '*' ]
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: Version increment
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  validate:
-    name: Verify master CI
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    steps:
-      - uses: actions/github-script@v8
-        with:
-          script: |
-            const { data: commit } = await github.rest.repos.getCommit({
-              ...context.repo, ref: context.ref
-            });
-            const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
-              ...context.repo, basehead: `${commit.sha}...master`
-            });
-            if (!['ahead', 'identical'].includes(comparison.status)) {
-              throw new Error('Release tags must point to commits merged into master.');
-            }
-            const { data } = await github.rest.actions.listWorkflowRuns({
-              ...context.repo, workflow_id: 'ci.yml', branch: 'master',
-              event: 'push', head_sha: commit.sha, per_page: 1
-            });
-            const run = data.workflow_runs[0];
-            if (!run || run.status !== 'completed' || run.conclusion !== 'success') {
-              throw new Error('Wait for this commit to pass CI on master before releasing.');
-            }
-            core.info(`Release commit ${commit.sha} passed master CI: ${run.html_url}`);
-            const { data: pullRequests } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              ...context.repo, commit_sha: commit.sha
-            });
-            const mergedPR = pullRequests.find(pr =>
-              pr.base.ref === 'master' && pr.merged_at && pr.merge_commit_sha === commit.sha
-            );
-            if (!mergedPR) {
-              throw new Error('Release tags must point to the merge commit of a pull request to master.');
-            }
-            core.info(`Release commit was merged through PR #${mergedPR.number}.`);
+  release:
+    name: Build and Publish
+    runs-on: ubuntu-latest
 
-  release-tags:
-    needs: validate
-    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@master
-    secrets: inherit
-
-  release-resource-packs:
-    name: Publish Modernity resource pack
-    needs: release-tags
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      RELEASE_VERSION: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v5
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
-          distribution: zulu
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@v5
-      - name: Package Modernity resource pack
+          distribution: temurin
+          java-version-file: .java-version
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Calculate Version
+        id: version
+        shell: bash
+        run: |
+          LATEST=$(git tag --list |
+            grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' |
+            sort -V | tail -n 1)
+
+          if [ -z "$LATEST" ]; then
+            MAJOR=0
+            MINOR=0
+            PATCH=0
+          else
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST"
+          fi
+
+          case "${{ inputs.version_type }}" in
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+          esac
+
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Preparing release $VERSION"
+
+      - name: Create Local Version Tag
+        run: |
+          git tag -a "${{ steps.version.outputs.version }}" \
+            -m "Release ${{ steps.version.outputs.version }}"
+
+      - name: Build Mod and Resource Pack
         run: |
           chmod +x gradlew
-          ./gradlew --build-cache --console=plain "-PresourcePackVersion=$RELEASE_VERSION" packageResourcePacks
-      - name: Upload to the tagged release
+          ./gradlew clean build
+
+      - name: Collect Release Files
+        shell: bash
+        run: |
+          mkdir -p release-assets
+
+          find build/libs -maxdepth 1 -type f \
+            -name '*.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-javadoc.jar' \
+            -exec cp {} release-assets/ \;
+
+          find build/resourcepacks -maxdepth 1 -type f \
+            -name '*.zip' \
+            -exec cp {} release-assets/ \;
+
+          if ! find release-assets -name '*.jar' | grep -q .; then
+            echo "ERROR: No mod JAR found!"
+            exit 1
+          fi
+
+          echo "Release contents:"
+          ls -lh release-assets/
+
+      - name: Push Git Tag
+        run: |
+          git push origin "${{ steps.version.outputs.version }}"
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_VERSION" \
-            "build/resourcepacks/Modernity-TomsStorage-$RELEASE_VERSION.zip" \
-            --repo "$GITHUB_REPOSITORY"
+          gh release create \
+            "${{ steps.version.outputs.version }}" \
+            release-assets/* \
+            --title "TomsStorageNH ${{ steps.version.outputs.version }}" \
+            --generate-notes
