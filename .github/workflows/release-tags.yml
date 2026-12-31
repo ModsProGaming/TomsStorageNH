@@ -85,6 +85,17 @@ jobs:
           git tag -a "${{ steps.version.outputs.version }}" \
             -m "Release ${{ steps.version.outputs.version }}"
 
+      - name: Check Git Working Tree
+        run: |
+          echo "=== Git Status ==="
+          git status --short
+
+          echo "=== Tracked Changes ==="
+          git diff --stat
+
+          echo "=== Untracked Files ==="
+          git ls-files --others --exclude-standard
+
       - name: Build Mod and Resource Pack
         run: |
           chmod +x gradlew
