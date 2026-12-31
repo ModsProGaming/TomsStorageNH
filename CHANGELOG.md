@@ -1,21 +1,19 @@
 # Changelog
 
-## custom-modsy-1.1.1
+All notable changes to TomsStorageNH.
 
-### Features
+## [1.1.1] - 2026-12-31
 
-- Wireless Terminal range is now configurable per tier with `wirelessRangeLevel1` to `wirelessRangeLevel4`. Defaults are unchanged (16, 32, 64 and 128 blocks). Each value accepts 8 to 1024 blocks.
+### Added
+- Configurable Wireless Terminal range per tier (`wirelessRangeLevel1` to `wirelessRangeLevel4`), from 8 to 1024 blocks. Defaults remain 16, 32, 64 and 128.
 
-## custom-modsy-1.0.0
+## [1.0.0] - 2026-12-20
 
-### Performance
+### Added
+- Config options `throttleRescan` (default true), `rescanIntervalTicks` (default 10, range 1 to 200) and `skipUnchangedSync` (default true).
 
-- Connector item snapshot is now throttled. New config options `throttleRescan` (default true) and `rescanIntervalTicks` (default 10, range 1 to 200). Set `throttleRescan=false` or `rescanIntervalTicks=1` for the old every-tick behaviour.
-- Terminal sync skips the per-tick item comparison when the connector snapshot has not been rebuilt (`skipUnchangedSync`, default true). A full comparison is still forced every 40 ticks as a safety net.
-- Crafting Terminal: shift-clicking the result slot no longer runs a full recipe search for every grid edit. Grid changes are batched, and the last recipe lookup is cached for identical grids.
-- Crafting Terminal: auto-refill now pulls the consumed item directly from the network or player inventory instead of scanning the whole network for each craft. The old snapshot path remains as a fallback for ore dictionary variants.
-
-### Notes
-
-- Terminals attached directly to a chest (no connector) are not throttled.
-- Items changed outside the terminal (for example by a hopper) may take up to `rescanIntervalTicks` ticks to show in a connector-attached terminal.
+### Changed
+- Connector item snapshot is now throttled. Set `throttleRescan=false` or `rescanIntervalTicks=1` for the old every-tick behaviour. Outside changes (for example from a hopper) may take up to `rescanIntervalTicks` ticks to show in a connector-attached terminal. Terminals attached directly to a chest are not throttled.
+- Terminal sync skips the per-tick item comparison when the connector snapshot has not been rebuilt, with a full comparison still forced every 40 ticks.
+- Crafting Terminal batches grid changes when shift-clicking the result and caches the last recipe lookup for identical grids.
+- Crafting Terminal auto-refill pulls the consumed item directly from the network or player inventory, falling back to a full snapshot for ore dictionary variants.
