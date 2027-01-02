@@ -77,7 +77,6 @@ public class GuiStorageTerminal extends GuiContainer {
     private boolean searchMigrated;
     private String originalNeiSearch;
     private String lastTerminalSearch = "";
-    private String lastNeiSearch = "";
     private String searchCacheContext = "";
 
     public GuiStorageTerminal(InventoryPlayer playerInventory, TileEntityStorageTerminal terminal) {
@@ -523,7 +522,6 @@ public class GuiStorageTerminal extends GuiContainer {
 
     private void onSearchChanged() {
         scrollRow = 0;
-        lastTerminalSearch = searchField.getText();
         updateSearch();
     }
 
@@ -698,17 +696,10 @@ public class GuiStorageTerminal extends GuiContainer {
         if (!hasSearchOption(Config.SEARCH_SYNC_NEI)) return;
         String neiSearch = getNeiSearch();
         if (neiSearch == null) return;
+        // Remembered only so it can be restored when the terminal closes.
         if (originalNeiSearch == null) originalNeiSearch = neiSearch;
-        String terminalSearch = searchField.getText();
-        if (terminalSearch.isEmpty() && !neiSearch.isEmpty()) {
-            searchField.setText(neiSearch);
-            onSearchChanged();
-            terminalSearch = neiSearch;
-        } else if (!terminalSearch.equals(neiSearch)) {
-            setNeiSearch(terminalSearch);
-        }
-        lastTerminalSearch = terminalSearch;
-        lastNeiSearch = terminalSearch;
+        lastTerminalSearch = searchField.getText();
+        setNeiSearch(lastTerminalSearch);
     }
 
     private void synchronizeNeiSearch() {
@@ -717,18 +708,10 @@ public class GuiStorageTerminal extends GuiContainer {
             beginNeiSyncIfEnabled();
             return;
         }
-        String neiSearch = getNeiSearch();
-        if (neiSearch == null) return;
         String terminalSearch = searchField.getText();
         if (!terminalSearch.equals(lastTerminalSearch)) {
             setNeiSearch(terminalSearch);
             lastTerminalSearch = terminalSearch;
-            lastNeiSearch = terminalSearch;
-        } else if (!neiSearch.equals(lastNeiSearch)) {
-            searchField.setText(neiSearch);
-            onSearchChanged();
-            lastTerminalSearch = neiSearch;
-            lastNeiSearch = neiSearch;
         }
     }
 
